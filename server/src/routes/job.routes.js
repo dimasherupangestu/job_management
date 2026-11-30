@@ -1,0 +1,15 @@
+import { Router } from 'express';
+import { createJob, getJob, listJobs, startJob } from '../controllers/job.controller.js';
+import { submitReport } from '../controllers/report.controller.js';
+import { authenticate } from '../middlewares/auth.middleware.js';
+import { allowRoles } from '../middlewares/role.middleware.js';
+import uploader, { MAX_REPORT_IMAGES, reportImageUploader } from '../middlewares/upload.middleware.js';
+import { asyncHandler } from '../utils/async-handler.js';
+const router = Router();
+router.use(authenticate);
+router.get('/', asyncHandler(listJobs));
+router.post('/', allowRoles('admin'), asyncHandler(createJob));
+router.get('/:id', asyncHandler(getJob));
+router.patch('/:id/start', allowRoles('user'), asyncHandler(startJob));
+router.post('/:id/reports', allowRoles('user'), reportImageUploader.array('images', MAX_REPORT_IMAGES), asyncHandler(submitReport));
+export default router;

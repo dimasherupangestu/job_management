@@ -1,0 +1,11 @@
+import { Router } from 'express';
+import { createUser, listUsers, setUserActive } from '../controllers/user.controller.js';
+import { authenticate } from '../middlewares/auth.middleware.js';
+import { allowRoles } from '../middlewares/role.middleware.js';
+import { asyncHandler } from '../utils/async-handler.js';
+const router = Router();
+router.use(authenticate, allowRoles('admin'));
+router.get('/', asyncHandler(listUsers));
+router.post('/', asyncHandler(createUser));
+router.patch('/:id/active', asyncHandler(setUserActive));
+export default router;
