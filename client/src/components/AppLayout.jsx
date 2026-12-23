@@ -6,6 +6,8 @@ import {
   Users,
   ClipboardList,
   CalendarCheck,
+  FileSpreadsheet,
+  Activity,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 export default function AppLayout() {
@@ -20,6 +22,8 @@ export default function AppLayout() {
           icon: BriefcaseBusiness,
         },
         { to: "/admin/users", label: "Kelola User", icon: Users },
+        { to: "/admin/reports", label: "Rekap Pekerjaan", icon: FileSpreadsheet },
+        { to: "/admin/admin-activity", label: "Aktivitas Admin", icon: Activity },
         { to: "/admin/attendance", label: "Rekap Absensi", icon: CalendarCheck },
       ]
     : [

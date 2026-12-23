@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import cloudinary from "../config/cloudinary.js";
 import pool from "../config/db.js";
 import { HttpError } from "../utils/http-error.js";
+import { addSignatureBlock } from "../utils/excel.js";
 
 function uploadAttendanceImage(buffer) {
   return new Promise((resolve, reject) => {
@@ -108,6 +109,7 @@ export async function exportAttendance(req, res) {
       hyperlink: attendance.image_url,
     };
   }
+  addSignatureBlock(sheet, "Bapak Rendra");
 
   const buffer = await workbook.xlsx.writeBuffer();
   res.setHeader(

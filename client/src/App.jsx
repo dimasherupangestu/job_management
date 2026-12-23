@@ -8,6 +8,8 @@ import Jobs from "./pages/Jobs";
 import JobDetail from "./pages/JobDetail";
 import Users from "./pages/Users";
 import Attendance from "./pages/Attendance";
+import JobRecap from "./pages/JobRecap";
+import AdminActivity from "./pages/AdminActivity";
 function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading)
@@ -31,6 +33,8 @@ function AppRoutes() {
           <Route path="jobs" element={<Jobs />} />
           <Route path="jobs/:id" element={<JobDetail />} />
           <Route path="users" element={<Users />} />
+          <Route path="reports" element={<JobRecap />} />
+          <Route path="admin-activity" element={<AdminActivity />} />
           <Route path="attendance" element={<Attendance />} />
         </Route>
       </Route>

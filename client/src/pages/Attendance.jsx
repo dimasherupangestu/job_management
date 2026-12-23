@@ -31,10 +31,14 @@ export default function Attendance() {
   }
 
   useEffect(() => {
-    loadAttendance();
+    if (isAdmin) {
+      loadAttendance();
+      return;
+    }
+
     const timer = window.setInterval(() => setClock(new Date()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [isAdmin]);
 
   async function submitAttendance(event) {
     event.preventDefault();
@@ -50,7 +54,6 @@ export default function Attendance() {
       setImage(null);
       event.target.reset();
       setNotice("Absensi berhasil dikirim.");
-      await loadAttendance();
     } catch (e) {
       setError(e.response?.data?.message || "Gagal mengirim absensi.");
     } finally {
@@ -194,64 +197,64 @@ export default function Attendance() {
         </form>
       )}
 
-      <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-5 py-4">
-          <h2 className="font-semibold">
-            {isAdmin ? "Semua absensi" : "Riwayat absensi"}
-          </h2>
-        </div>
-        {loading ? (
-          <p className="p-6 text-sm text-slate-500">Memuat data absensi...</p>
-        ) : attendances.length === 0 ? (
-          <p className="p-6 text-sm text-slate-500">Belum ada data absensi.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  {isAdmin && <th className="px-5 py-3 font-semibold">ID User</th>}
-                  <th className="px-5 py-3 font-semibold">Nama</th>
-                  {isAdmin && <th className="px-5 py-3 font-semibold">Email</th>}
-                  <th className="px-5 py-3 font-semibold">Tanggal</th>
-                  <th className="px-5 py-3 font-semibold">Jam</th>
-                  <th className="px-5 py-3 font-semibold">Foto</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {attendances.map((attendance) => (
-                  <tr key={attendance.id}>
-                    {isAdmin && (
-                      <td className="px-5 py-4 text-slate-600">{attendance.user_id}</td>
-                    )}
-                    <td className="px-5 py-4 font-medium text-slate-800">
-                      {attendance.attendee_name}
-                    </td>
-                    {isAdmin && (
-                      <td className="px-5 py-4 text-slate-600">{attendance.email}</td>
-                    )}
-                    <td className="px-5 py-4 text-slate-600">
-                      {attendance.attendance_date}
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      {attendance.attendance_time}
-                    </td>
-                    <td className="px-5 py-4">
-                      <a
-                        href={attendance.image_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 font-semibold text-indigo-600 hover:text-indigo-800"
-                      >
-                        <ImageIcon size={16} /> Lihat foto
-                      </a>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {isAdmin && (
+        <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-100 px-5 py-4">
+            <h2 className="font-semibold">Semua absensi</h2>
           </div>
-        )}
-      </section>
+          {loading ? (
+            <p className="p-6 text-sm text-slate-500">Memuat data absensi...</p>
+          ) : attendances.length === 0 ? (
+            <p className="p-6 text-sm text-slate-500">Belum ada data absensi.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3 font-semibold">ID User</th>
+                    <th className="px-5 py-3 font-semibold">Nama</th>
+                    <th className="px-5 py-3 font-semibold">Email</th>
+                    <th className="px-5 py-3 font-semibold">Tanggal</th>
+                    <th className="px-5 py-3 font-semibold">Jam</th>
+                    <th className="px-5 py-3 font-semibold">Foto</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {attendances.map((attendance) => (
+                    <tr key={attendance.id}>
+                      <td className="px-5 py-4 text-slate-600">
+                        {attendance.user_id}
+                      </td>
+                      <td className="px-5 py-4 font-medium text-slate-800">
+                        {attendance.attendee_name}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {attendance.email}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {attendance.attendance_date}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {attendance.attendance_time}
+                      </td>
+                      <td className="px-5 py-4">
+                        <a
+                          href={attendance.image_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 font-semibold text-indigo-600 hover:text-indigo-800"
+                        >
+                          <ImageIcon size={16} /> Lihat foto
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

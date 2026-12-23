@@ -127,9 +127,9 @@ export default function Users() {
                 </div>
                 <button
                   onClick={() => toggle(u)}
-                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${u.is_active ? "bg-red-50 text-red-700 hover:bg-red-100" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${u.is_active ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : "  bg-red-50 text-red-700 hover:bg-red-100"}`}
                 >
-                  {u.is_active ? "Nonaktifkan" : "Aktifkan"}
+                  {u.is_active ? " Aktifkan" : "Nonaktifkan"}
                 </button>
               </div>
             ))}
