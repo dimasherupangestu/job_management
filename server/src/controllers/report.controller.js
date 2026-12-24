@@ -28,7 +28,7 @@ function formatWorksheet(worksheet) {
 }
 
 async function getAdminActivitySummary() {
-  const [admins] = await pool.execute(`
+  const { rows: admins } = await pool.query(`
     SELECT a.id, a.name, a.email, a.is_active,
       COUNT(j.id) AS jobs_created,
       SUM(CASE WHEN j.status = 'assigned' THEN 1 ELSE 0 END) AS assigned_jobs,
@@ -42,7 +42,7 @@ async function getAdminActivitySummary() {
     GROUP BY a.id, a.name, a.email, a.is_active
     ORDER BY a.name
   `);
-  const [reviews] = await pool.execute(`
+  const { rows: reviews } = await pool.query(`
     SELECT reviewed_by AS admin_id,
       COUNT(*) AS reports_reviewed,
       SUM(CASE WHEN review_status = 'approved' THEN 1 ELSE 0 END) AS approved_reports,
@@ -51,9 +51,10 @@ async function getAdminActivitySummary() {
     WHERE reviewed_by IS NOT NULL
     GROUP BY reviewed_by
   `);
-  const [[pending]] = await pool.execute(
+  const { rows: pendingRows } = await pool.query(
     "SELECT COUNT(*) AS pending_reviews FROM reports WHERE review_status = 'pending'",
   );
+  const pending = pendingRows[0];
   const reviewsByAdmin = new Map(
     reviews.map((review) => [String(review.admin_id), review]),
   );
@@ -122,7 +123,7 @@ export async function exportAdminActivity(req, res) {
 }
 
 export async function exportJobSummary(req, res) {
-  const [users] = await pool.execute(`
+  const { rows: users } = await pool.query(`
     SELECT u.id, u.name, u.email, u.is_active, u.created_at,
       COUNT(j.id) AS total_jobs,
       SUM(CASE WHEN j.status = 'assigned' THEN 1 ELSE 0 END) AS assigned_jobs,
@@ -136,7 +137,7 @@ export async function exportJobSummary(req, res) {
     GROUP BY u.id, u.name, u.email, u.is_active, u.created_at
     ORDER BY u.name
   `);
-  const [jobs] = await pool.execute(`
+  const { rows: jobs } = await pool.query(`
     SELECT j.id, j.title, j.description, u.name AS assignee_name,
       u.email AS assignee_email, j.status, j.deadline, j.created_at, j.updated_at
     FROM jobs j
@@ -220,7 +221,7 @@ export async function submitReport(req, res) {
   if (!notes) throw new HttpError(400, 'Catatan laporan wajib diisi.');
   const files = req.files || [];
   if (files.length === 0) throw new HttpError(400, 'Minimal satu foto bukti pekerjaan wajib diunggah.');
-  const [jobs] = await pool.execute(`SELECT j.*,u.name AS assignee_name,u.email AS assignee_email,c.email AS admin_email FROM jobs j JOIN users u ON u.id=j.assigned_to JOIN users c ON c.id=j.created_by WHERE j.id=?`, [jobId]);
+  const { rows: jobs } = await pool.query(`SELECT j.*,u.name AS assignee_name,u.email AS assignee_email,c.email AS admin_email FROM jobs j JOIN users u ON u.id=j.assigned_to JOIN users c ON c.id=j.created_by WHERE j.id=$1`, [jobId]);
   const job = jobs[0];
   if (!job) throw new HttpError(404, 'Pekerjaan tidak ditemukan.');
   if (req.user.role !== 'user' || Number(job.assigned_to) !== Number(req.user.id)) throw new HttpError(403, 'Anda tidak memiliki akses untuk melaporkan pekerjaan ini.');
@@ -240,23 +241,23 @@ export async function submitReport(req, res) {
   let conn;
   let reportId;
   try {
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
-    const [result] = await conn.execute('INSERT INTO reports (job_id,submitted_by,notes,image_url,cloudinary_public_id) VALUES (?,?,?,?,?)', [jobId, req.user.id, notes, uploaded[0].secure_url, uploaded[0].public_id]);
-    reportId = result.insertId;
+    conn = await pool.connect();
+    await conn.query('BEGIN');
+    const { rows } = await conn.query('INSERT INTO reports (job_id,submitted_by,notes,image_url,cloudinary_public_id) VALUES ($1,$2,$3,$4,$5) RETURNING id', [jobId, req.user.id, notes, uploaded[0].secure_url, uploaded[0].public_id]);
+    reportId = rows[0].id;
     for (const [index, image] of uploaded.slice(1).entries()) {
-      await conn.execute(
-        'INSERT INTO report_images (report_id,image_url,cloudinary_public_id,sort_order) VALUES (?,?,?,?)',
+      await conn.query(
+        'INSERT INTO report_images (report_id,image_url,cloudinary_public_id,sort_order) VALUES ($1,$2,$3,$4)',
         [reportId, image.secure_url, image.public_id, index + 1],
       );
     }
-    await conn.execute("UPDATE jobs SET status='submitted' WHERE id=?", [jobId]);
-    await conn.execute('INSERT INTO job_history (job_id,actor_id,action,details) VALUES (?,?,?,?)', [jobId, req.user.id, 'report_submitted', `Laporan #${reportId} dikirim.`]);
-    await conn.commit();
+    await conn.query("UPDATE jobs SET status='submitted' WHERE id=$1", [jobId]);
+    await conn.query('INSERT INTO job_history (job_id,actor_id,action,details) VALUES ($1,$2,$3,$4)', [jobId, req.user.id, 'report_submitted', `Laporan #${reportId} dikirim.`]);
+    await conn.query('COMMIT');
   } catch (e) {
     if (conn) {
       try {
-        await conn.rollback();
+        await conn.query('ROLLBACK');
       } catch (rollbackError) {
         console.error('[database] Rollback laporan gagal:', rollbackError.message);
       }
@@ -283,21 +284,24 @@ export async function reviewReport(req, res) {
   const reviewNote = String(req.body.review_note || '').trim();
   if (!['approved','revision'].includes(decision)) throw new HttpError(400, 'Keputusan harus approved atau revision.');
   if (decision === 'revision' && !reviewNote) throw new HttpError(400, 'Catatan wajib diisi ketika meminta revisi.');
-  const conn = await pool.getConnection();
+  const conn = await pool.connect();
   let report, job;
   try {
-    await conn.beginTransaction();
-    const [rows] = await conn.execute(`SELECT r.*,j.title,j.assigned_to,u.name AS assignee_name,u.email AS assignee_email FROM reports r JOIN jobs j ON j.id=r.job_id JOIN users u ON u.id=j.assigned_to WHERE r.id=? FOR UPDATE`, [reportId]);
+    await conn.query('BEGIN');
+    const { rows } = await conn.query(`SELECT r.*,j.title,j.assigned_to,u.name AS assignee_name,u.email AS assignee_email FROM reports r JOIN jobs j ON j.id=r.job_id JOIN users u ON u.id=j.assigned_to WHERE r.id=$1 FOR UPDATE`, [reportId]);
     report = rows[0];
     if (!report) throw new HttpError(404, 'Laporan tidak ditemukan.');
     if (report.review_status !== 'pending') throw new HttpError(409, 'Laporan ini sudah diperiksa.');
-    await conn.execute('UPDATE reports SET review_status=?,review_note=?,reviewed_by=?,reviewed_at=NOW() WHERE id=?', [decision, reviewNote || null, req.user.id, reportId]);
+    await conn.query('UPDATE reports SET review_status=$1,review_note=$2,reviewed_by=$3,reviewed_at=CURRENT_TIMESTAMP WHERE id=$4', [decision, reviewNote || null, req.user.id, reportId]);
     const newStatus = decision === 'approved' ? 'completed' : 'revision';
-    await conn.execute('UPDATE jobs SET status=? WHERE id=?', [newStatus, report.job_id]);
-    await conn.execute('INSERT INTO job_history (job_id,actor_id,action,details) VALUES (?,?,?,?)', [report.job_id, req.user.id, decision === 'approved' ? 'report_approved' : 'revision_requested', reviewNote || 'Laporan disetujui.']);
-    await conn.commit();
+    await conn.query('UPDATE jobs SET status=$1 WHERE id=$2', [newStatus, report.job_id]);
+    await conn.query('INSERT INTO job_history (job_id,actor_id,action,details) VALUES ($1,$2,$3,$4)', [report.job_id, req.user.id, decision === 'approved' ? 'report_approved' : 'revision_requested', reviewNote || 'Laporan disetujui.']);
+    await conn.query('COMMIT');
     job = { title: report.title, name: report.assignee_name, email: report.assignee_email };
-  } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+  } catch (e) {
+    await conn.query('ROLLBACK');
+    throw e;
+  } finally { conn.release(); }
   sendEmail({ to: job.email, subject: `Pembaruan laporan: ${job.title}`, text: decision === 'approved' ? `Halo ${job.name}, laporan pekerjaan "${job.title}" telah disetujui admin.` : `Halo ${job.name}, laporan pekerjaan "${job.title}" perlu direvisi.
 
 Catatan admin: ${reviewNote}

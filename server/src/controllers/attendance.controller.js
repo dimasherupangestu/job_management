@@ -16,8 +16,8 @@ function uploadAttendanceImage(buffer) {
 
 const attendanceQuery = `
   SELECT a.id, a.user_id, a.attendee_name, a.image_url,
-         DATE_FORMAT(a.checked_in_at, '%Y-%m-%d') AS attendance_date,
-         TIME_FORMAT(a.checked_in_at, '%H:%i:%s') AS attendance_time,
+         TO_CHAR(a.checked_in_at, 'YYYY-MM-DD') AS attendance_date,
+         TO_CHAR(a.checked_in_at, 'HH24:MI:SS') AS attendance_time,
          u.email
   FROM attendances a
   JOIN users u ON u.id = a.user_id`;
@@ -42,12 +42,12 @@ export async function createAttendance(req, res) {
 
   let attendanceId;
   try {
-    const [result] = await pool.execute(
+    const { rows } = await pool.query(
       `INSERT INTO attendances (user_id, attendee_name, image_url, cloudinary_public_id, checked_in_at)
-       VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+       VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP) RETURNING id`,
       [req.user.id, name, uploaded.secure_url, uploaded.public_id],
     );
-    attendanceId = result.insertId;
+    attendanceId = rows[0].id;
   } catch (error) {
     cloudinary.uploader.destroy(uploaded.public_id).catch((cleanupError) => {
       console.error(
@@ -65,14 +65,14 @@ export async function createAttendance(req, res) {
 
 export async function listAttendance(req, res) {
   const isAdmin = req.user.role === "admin";
-  const [rows] = isAdmin
-    ? await pool.execute(`${attendanceQuery} ORDER BY a.checked_in_at DESC`)
-    : await pool.execute(
+  const { rows } = isAdmin
+    ? await pool.query(`${attendanceQuery} ORDER BY a.checked_in_at DESC`)
+    : await pool.query(
         `SELECT a.id, a.attendee_name, a.image_url,
-              DATE_FORMAT(a.checked_in_at, '%Y-%m-%d') AS attendance_date,
-              TIME_FORMAT(a.checked_in_at, '%H:%i:%s') AS attendance_time
+              TO_CHAR(a.checked_in_at, 'YYYY-MM-DD') AS attendance_date,
+              TO_CHAR(a.checked_in_at, 'HH24:MI:SS') AS attendance_time
        FROM attendances a
-       WHERE a.user_id = ?
+       WHERE a.user_id = $1
        ORDER BY a.checked_in_at DESC`,
         [req.user.id],
       );
@@ -80,7 +80,7 @@ export async function listAttendance(req, res) {
 }
 
 export async function exportAttendance(req, res) {
-  const [rows] = await pool.execute(
+  const { rows } = await pool.query(
     `${attendanceQuery} ORDER BY a.checked_in_at DESC`,
   );
   const workbook = new ExcelJS.Workbook();

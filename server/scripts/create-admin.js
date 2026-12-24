@@ -19,14 +19,14 @@ if (
 }
 try {
   const hash = await bcrypt.hash(password, 12);
-  await pool.execute(
-    "INSERT INTO users (name,email,password_hash,role) VALUES (?,?,?,'admin')",
+  await pool.query(
+    "INSERT INTO users (name,email,password_hash,role) VALUES ($1,$2,$3,'admin')",
     [name, email, hash],
   );
   console.log(`Admin berhasil dibuat: ${email}`);
 } catch (e) {
   console.error(
-    e.code === "ER_DUP_ENTRY" ? "Email sudah terdaftar." : e.message,
+    e.code === "23505" ? "Email sudah terdaftar." : e.message,
   );
   process.exitCode = 1;
 } finally {

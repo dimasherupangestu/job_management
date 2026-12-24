@@ -1,19 +1,17 @@
 # Job Management System
 
-Aplikasi job management dengan React + Vite + Tailwind CSS, Node.js + Express, MySQL, JWT, Nodemailer/SMTP, dan Cloudinary.
+Aplikasi job management dengan React + Vite + Tailwind CSS, Node.js + Express, PostgreSQL (Supabase), JWT, Nodemailer/SMTP, dan Cloudinary.
 
 ## Kebutuhan
 - Node.js 20 LTS atau versi LTS yang masih didukung
-- MySQL 8+
+- PostgreSQL 15+
 - Akun Cloudinary
 - Kredensial SMTP (opsional saat pengembangan, diperlukan untuk email sungguhan)
 
 ## 1. Siapkan database
-Jalankan `server/database/schema.sql` melalui MySQL Workbench atau CLI:
+Buat project Supabase, lalu jalankan `server/database/schema.sql` melalui SQL Editor Supabase. Untuk koneksi dari Vercel, gunakan connection string Supabase yang sesuai deployment serverless (disarankan transaction pooler).
 
-```bash
-mysql -u root -p < server/database/schema.sql
-```
+Jika sebelumnya memakai MySQL, schema ini hanya membuat struktur PostgreSQL baru; data lama tidak dipindahkan otomatis. Ekspor dan migrasikan data secara terpisah sebelum mengalihkan aplikasi produksi.
 
 ## 2. Siapkan backend
 
@@ -22,8 +20,7 @@ cd server
 npm install
 ```
 
-Salin `.env.example` menjadi `.env`, lalu isi koneksi MySQL, JWT_SECRET, Cloudinary, dan SMTP. JWT_SECRET harus berupa nilai acak panjang minimal 32 karakter.
-Jika database sudah dibuat, jalankan kembali `server/database/schema.sql` agar tabel absensi dan tabel foto tambahan laporan dibuat.
+Salin `.env.example` menjadi `.env`, lalu isi `DATABASE_URL`, `JWT_SECRET`, Cloudinary, dan SMTP. Gunakan connection string PostgreSQL Supabase; jangan commit `.env`. JWT_SECRET harus berupa nilai acak panjang minimal 32 karakter.
 
 Buat akun admin pertama:
 
@@ -47,7 +44,7 @@ cd client
 npm install
 ```
 
-Salin `client/.env.example` menjadi `client/.env`, lalu jalankan:
+Salin `client/.env.example` menjadi `client/.env`, arahkan `VITE_API_URL` ke API lokal, lalu jalankan:
 
 ```bash
 npm run dev
@@ -55,7 +52,16 @@ npm run dev
 
 Buka URL Vite yang muncul, biasanya `http://localhost:5173`.
 
-## 4. Endpoint utama
+## 4. Deploy Supabase + Vercel
+1. Supabase menjadi host PostgreSQL. Jalankan schema melalui SQL Editor dan simpan connection string database sebagai `DATABASE_URL`.
+2. Buat project Vercel untuk backend dengan repository yang sama dan Root Directory `server`. Vercel mendeteksi Express dari `src/app.js`; atur environment `DATABASE_URL`, `JWT_SECRET`, `CLIENT_URL`, kredensial Cloudinary, dan SMTP sesuai kebutuhan.
+3. Buat project Vercel kedua untuk frontend dengan Root Directory `client`. Atur `VITE_API_URL` ke URL backend ditambah `/api`, misalnya `https://nama-api.vercel.app/api`.
+4. Isi `CLIENT_URL` di project backend dengan origin frontend Vercel, tanpa path atau garis miring di akhir.
+5. Setelah deploy, uji endpoint `https://nama-api.vercel.app/api/health`, login, unggah foto, absensi, dan unduh Excel.
+
+Vercel Functions bersifat serverless dan memiliki batas request body. Upload gambar saat ini menggunakan multipart melalui API dan total foto laporan dibatasi 10 MB; uji upload pada deployment. Jika melewati batas platform, gunakan upload langsung bertanda tangan ke Cloudinary dari browser.
+
+## 5. Endpoint utama
 
 | Method | Endpoint | Akses | Fungsi |
 |---|---|---|---|
@@ -73,8 +79,8 @@ Buka URL Vite yang muncul, biasanya `http://localhost:5173`.
 | GET | `/api/attendance` | Login | Riwayat pribadi untuk user; seluruh data untuk admin |
 | GET | `/api/attendance/export` | Admin | Unduh rekap absensi Excel (`.xlsx`) |
 
-## 5. Alur uji manual
-1. Pastikan MySQL berjalan dan schema telah diimpor.
+## 6. Alur uji manual
+1. Pastikan PostgreSQL berjalan dan schema telah diimpor.
 2. Isi `.env` backend dan buat akun admin.
 3. Jalankan backend dan frontend pada dua terminal.
 4. Login sebagai admin, buat akun user pada menu Kelola User.
